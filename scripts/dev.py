@@ -42,10 +42,10 @@ def stop(*_):
 
 
 os.chdir(ROOT)
-if check('http://127.0.0.1:8020/api/health', 'research-memory-lab') and check('http://127.0.0.1:5180/api/health', 'research-memory-lab'):
-    print('Research Memory Lab is already running: http://127.0.0.1:5180')
+if check('http://127.0.0.1:8020/api/health', 'research-memory-lab') and check('http://127.0.0.1:5181/api/health', 'research-memory-lab'):
+    print('Research Memory Lab is already running: http://127.0.0.1:5181')
     raise SystemExit(0)
-for port in [8020, 5180]:
+for port in [8020, 5181]:
     if occupied(port):
         raise SystemExit(f'Port {port} is occupied. Stop the existing service before starting this workspace.')
 if not (ROOT / 'frontend/node_modules').exists():
@@ -59,12 +59,12 @@ try:
     for _ in range(120):
         if any(c.poll() is not None for c in CHILDREN):
             raise RuntimeError('A service exited during startup. Read its error above.')
-        if check('http://127.0.0.1:8020/api/health', 'research-memory-lab') and check('http://127.0.0.1:5180/api/health', 'research-memory-lab'):
+        if check('http://127.0.0.1:8020/api/health', 'research-memory-lab') and check('http://127.0.0.1:5181/api/health', 'research-memory-lab'):
             break
         time.sleep(.25)
     else:
         raise RuntimeError('Startup timed out.')
-    print('\nResearch Memory Lab: http://127.0.0.1:5180\nBackend: http://127.0.0.1:8020\nCtrl+C stops frontend and backend. The graph volume stays saved.\n', flush=True)
+    print('\nResearch Memory Lab: http://127.0.0.1:5181\nBackend: http://127.0.0.1:8020\nCtrl+C stops frontend and backend. The graph volume stays saved.\n', flush=True)
     while all(c.poll() is None for c in CHILDREN):
         time.sleep(.5)
     raise SystemExit('A Research Memory Lab service exited. Read its error above.')

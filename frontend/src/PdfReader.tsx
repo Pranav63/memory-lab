@@ -1,14 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, LoaderCircle, Minus, Plus } from 'lucide-react';
-import { getDocument, GlobalWorkerOptions, TextLayer } from 'pdfjs-dist';
-import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
-import worker from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { TextLayer } from 'pdfjs-dist';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs-dist';
+import { openPdf } from './pages';
 
-GlobalWorkerOptions.workerSrc = worker;
+const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
-export default function PdfReader({url, title}: {url: string; title: string}) {
+// Marks the lines of the page that belong to the cited passage. Short pieces count only between two marked lines.
+function mark(lines: HTMLElement[], passage: string) {
+  const wanted = letters(passage);
+  if (wanted.length < 20) return;
+  const hits = lines.map(line => {const text = letters(line.textContent ?? ''); return text.length > 9 && wanted.includes(text);});
+  lines.forEach((line, i) => {if (hits[i] || letters(line.textContent ?? '') && hits.slice(Math.max(0, i - 3), i).includes(true) && hits.slice(i + 1, i + 4).includes(true)) line.classList.add('cited');});
+  lines[hits.indexOf(true)]?.scrollIntoView({block: 'center'});
+}
+
+export default function PdfReader({url, title, at, passage}: {url: string; title: string; at: number; passage: string}) {
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
-  const [page, setPage] = useState(1);
+  const [page, setPage] = useState(at);
   const [zoom, setZoom] = useState(1);
   const [width, setWidth] = useState(600);
   const [rendering, setRendering] = useState(true);
@@ -19,9 +28,9 @@ export default function PdfReader({url, title}: {url: string; title: string}) {
 
   useEffect(() => {
     let active = true;
-    const task = getDocument({url});
-    task.promise.then(pdf => {if (active) setDocument(pdf);}).catch(() => {if (active) setError('This PDF could not be rendered. Try importing its full text instead.');});
-    return () => {active = false; void task.destroy();};
+    let task: PDFDocumentLoadingTask | undefined;
+    openPdf(url).then(t => {task = t; if (!active) void t.destroy(); return t.promise;}).then(pdf => {if (active) {setPage(p => Math.min(p, pdf.numPages)); setDocument(pdf);}}).catch(() => {if (active) setError('This PDF could not be rendered. Try importing its full text instead.');});
+    return () => {active = false; void task?.destroy();};
   }, [url]);
 
   useEffect(() => {
@@ -56,7 +65,9 @@ export default function PdfReader({url, title}: {url: string; title: string}) {
         if (!active || !text.current) return;
         layer = new TextLayer({textContentSource: content, container: text.current, viewport});
         await layer.render();
-        if (active) setRendering(false);
+        if (!active) return;
+        if (page === at) mark(layer.textDivs, passage);
+        setRendering(false);
       } catch (e) {
         if (active && !(e instanceof Error && e.name === 'RenderingCancelledException')) {setError('This page could not be rendered. Choose another page or retry the paper.'); setRendering(false);}
       }
@@ -66,9 +77,9 @@ export default function PdfReader({url, title}: {url: string; title: string}) {
   }, [document, page, width, zoom]);
 
   function turn(next: number) {setPage(next); scroll.current?.scrollTo({top: 0, left: 0});}
-  return <div className="pdf-reader"><div className="pdf-toolbar"><div><button className="icon-button" aria-label="Previous page" disabled={!document || page === 1} onClick={() => turn(page - 1)}><ChevronLeft size={16}/></button><span aria-live="polite">Page {page} / {document?.numPages || '…'}</span><button className="icon-button" aria-label="Next page" disabled={!document || page === document.numPages} onClick={() => turn(page + 1)}><ChevronRight size={16}/></button></div><div><button className="icon-button" aria-label="Zoom out" disabled={zoom <= .75} onClick={() => setZoom(z => Math.max(.75, z - .25))}><Minus size={14}/></button><span>Fit · {Math.round(zoom * 100)}%</span><button className="icon-button" aria-label="Zoom in" disabled={zoom >= 2} onClick={() => setZoom(z => Math.min(2, z + .25))}><Plus size={14}/></button></div></div>
+  return <div className="pdf-reader"><div className="pdf-toolbar"><div><button className="icon-button" aria-label="Previous page" disabled={!document || page === 1} onClick={() => turn(page - 1)}><ChevronLeft size={16}/></button><span aria-live="polite">Page {page} / {document?.numPages || '…'}</span><button className="icon-button" aria-label="Next page" disabled={!document || page === document.numPages} onClick={() => turn(page + 1)}><ChevronRight size={16}/></button></div><div><button className="icon-button" aria-label="Zoom out" disabled={zoom <= .75} onClick={() => setZoom(z => Math.max(.75, z - .25))}><Minus size={14}/></button><span>{Math.round(zoom * 100)}%</span><button className="icon-button" aria-label="Zoom in" disabled={zoom >= 2} onClick={() => setZoom(z => Math.min(2, z + .25))}><Plus size={14}/></button></div></div>
     <div className="pdf-scroll" ref={scroll} tabIndex={0} role="region" aria-label={`Original paper: ${title}`}>
-      {rendering && !error && <span className="pdf-render-status" role="status"><LoaderCircle className="spin" size={14}/>Rendering page…</span>}
+      {rendering && !error && <span className="pdf-render-status" role="status"><LoaderCircle className="spin" size={14}/>Drawing the page</span>}
       {error && <p className="inline-error" role="alert">{error}</p>}
       <div className="pdf-sheet" role="group" aria-label={`Paper page ${page}`} data-rendered={!rendering && !error}><canvas ref={canvas} aria-hidden="true"/><div ref={text} className="pdf-text-layer"/></div>
     </div>

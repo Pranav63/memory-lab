@@ -106,7 +106,7 @@ def create_app(settings=None, graph=None):
 
     @app.get('/api/sources')
     def sources():
-        return [{**source, 'has_original': reader.available(source)} for source in store.sources()]
+        return [{**source, 'has_original': reader.available(source), 'original_saved': reader.path(source).is_file()} for source in store.sources()]
 
     @app.get('/api/sources/{source_id}/original')
     async def original(source_id: str):

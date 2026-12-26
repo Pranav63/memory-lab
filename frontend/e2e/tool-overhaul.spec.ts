@@ -1,6 +1,5 @@
 import {expect, test} from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
-import {navigate} from './navigation';
+import {navigate, settings, expectAccessible} from './navigation';
 
 // Preview actions use the isolated fixture API, never paid search or generation.
 test.beforeEach(async ({page}) => {
@@ -24,9 +23,10 @@ test('research directions and format choices never start work automatically', as
   await page.keyboard.press('Enter');
   await expect(page.getByRole('checkbox',{name:'Research repositories only'})).not.toBeVisible();
   await navigate(page, 'Studio');
-  await page.getByLabel('Output format',{exact:true}).selectOption('flashcards');
-  await expect(page.locator('.creation-format')).toContainText('question-and-answer study cards');
-  await expect(page.locator('.source-picker input').first()).not.toBeVisible();
+  await page.getByRole('radio',{name:/^Flashcards/}).check();
+  await expect(page.locator('.formats label').filter({hasText:'Flashcards'})).toContainText('question-and-answer study cards');
+  await expect(page.locator('.source-picker input:checked')).toHaveCount(0);
+  await expect(settings(page,'Generation settings')).toBeVisible();
   await expect(page.getByLabel('Studio provider')).not.toBeVisible();
   expect(writes).toEqual([]);
 });
@@ -45,5 +45,5 @@ test('mobile catalog exposes every comparison metric and shortlist control', asy
   await button.click(); await expect(button).toHaveAttribute('aria-pressed','true');
   await expect(page.locator('.model-compare-card')).toContainText('Browser fixture model 1');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
 });

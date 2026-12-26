@@ -1,18 +1,17 @@
 import { expect, test } from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
-import {navigate} from './navigation';
+import {navigate, settings, expectAccessible} from './navigation';
 
 test('workspace, library and a real evidence citation', async ({page}) => {
   await page.setViewportSize({width: 1440, height: 1100});
   const errors: string[] = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto('/');
-  await expect(page.getByRole('heading', {name: 'What will you discover?', exact: true})).toBeVisible();
+  await expect(page.getByRole('heading', {name: 'Ask the papers on your desk.', exact: true})).toBeVisible();
   await expect(page.locator('.source-card')).toHaveCount(0);
   const question = page.getByRole('textbox', {name: 'Ask a question', exact: true});
   await expect(question).toBeEmpty();
   await expect(page.getByLabel('Answer provider', {exact: true})).not.toBeVisible();
-  const options = page.locator('summary').filter({hasText: 'Research options'});
+  const options = settings(page, 'Research options');
   await options.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByLabel('Answer provider', {exact: true})).toBeVisible();
@@ -23,7 +22,7 @@ test('workspace, library and a real evidence citation', async ({page}) => {
   await expect(page.getByRole('heading', {name: 'Evidence', exact: true})).toBeVisible();
   await page.locator('.citation-row button').first().click();
   await expect(page.getByRole('dialog')).toBeVisible();
-  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   await page.keyboard.press('Escape');
   await page.getByRole('button', {name: 'Library', exact: true}).click();
   await page.getByLabel('Search library').fill('LoCoMo');
@@ -43,7 +42,7 @@ test('workspace, library and a real evidence citation', async ({page}) => {
   expect(page.context().pages()).toHaveLength(before);
   expect(await page.getByRole('dialog').evaluate(node => getComputedStyle(node, '::backdrop').backdropFilter)).toContain('blur');
   await page.getByRole('button', {name: 'Reading brief', exact: true}).click();
-  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   await page.keyboard.press('Escape');
   expect(errors).toEqual([]);
 });
@@ -76,7 +75,7 @@ test('a saved finding and its revised version survive reloading', async ({page})
 test('comparison isolates three conditions and exports the saved snapshot', async ({page}) => {
   await page.goto('/');
   await navigate(page, 'Experiments');
-  await page.locator('summary').filter({hasText: 'Comparison settings'}).click();
+  await settings(page, 'Comparison settings').click();
   await page.getByRole('checkbox', {name: 'LoCoMo: evaluating long-term memory'}).check();
   await page.getByRole('textbox', {name: 'One question. Three conditions.'}).fill('What does LoCoMo evaluate about long-term memory?');
   await page.getByRole('button', {name: 'Compare conditions', exact: true}).click();
@@ -87,7 +86,7 @@ test('comparison isolates three conditions and exports the saved snapshot', asyn
   const download = page.waitForEvent('download');
   await page.getByRole('link', {name: 'Export JSON'}).click();
   expect((await download).suggestedFilename()).toMatch(/^memory-lab-.*\.json$/);
-  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
 });
 
 test('desktop pages, keyboard dialogs and reduced motion remain accessible', async ({page}) => {
@@ -96,12 +95,12 @@ test('desktop pages, keyboard dialogs and reduced motion remain accessible', asy
   await page.goto('/');
   for (const tab of ['Workspace','Discover','Library','Studio','Memory','Experiments','Models']) {
     await navigate(page, tab);
-    expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+    await expectAccessible(page);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({path: `../artifacts/${tab.toLowerCase()}-desktop.png`, fullPage: true});
   }
   await page.getByRole('button', {name: 'Add source', exact: true}).click();
-  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).not.toBeVisible();
 });
@@ -112,11 +111,11 @@ test('mobile pages keep every navigation action reachable', async ({page}) => {
   for (const tab of ['Workspace','Discover','Library','Studio','Memory','Experiments','Models']) {
     await navigate(page, tab);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+    await expectAccessible(page);
     await page.screenshot({path: `../artifacts/${tab.toLowerCase()}-mobile.png`, fullPage: true});
   }
   await page.getByRole('button', {name: 'Models and connections', exact: true}).click();
-  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   await page.keyboard.press('Escape');
 });
 
@@ -152,7 +151,7 @@ test('sidebar collapse and motion control preserve navigation', async ({page}) =
   await expect(page.locator('.app')).toHaveAttribute('data-motion','off');
   await page.getByRole('button',{name:'What this lab does'}).click();
   await expect(page.getByRole('dialog')).toContainText('Search results enter the library only when you choose to keep them.');
-  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   await page.keyboard.press('Escape');
 });
 
@@ -169,7 +168,7 @@ test('real model catalog supports search and a three-model shortlist', async ({p
   await page.getByLabel('Search models',{exact:true}).fill(firstName!);
   expect(await page.locator('.model-table tbody tr').count()).toBeGreaterThan(0);
   await expect(page.locator('.model-table tbody')).toContainText(firstName!);
-  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   await page.getByRole('button',{name:'Clear shortlist'}).click();
   await expect(page.locator('.model-compare-card')).toHaveCount(0);
   await page.getByText('What these scores tell you',{exact:true}).click();

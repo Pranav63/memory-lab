@@ -1,6 +1,5 @@
 import {expect, test} from '@playwright/test';
-import AxeBuilder from '@axe-core/playwright';
-import {navigate, openGraph} from './navigation';
+import {navigate, openGraph, settings, expectAccessible} from './navigation';
 
 // All graph fixtures and preference checks use the temporary browser database.
 test.beforeEach(async ({page}) => {
@@ -19,13 +18,13 @@ test('workspace starters prepare a question and only explicit research submits i
   await page.setViewportSize({width:390,height:844});
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.goto('/');
-  await expect(page.getByRole('heading',{name:'What will you discover?',exact:true})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Ask the papers on your desk.',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Collect',exact:true})).toHaveCount(0);
   await expect(page.getByRole('button',{name:'What this lab does',exact:true})).toHaveCount(0);
   const question=page.getByRole('textbox',{name:'Ask a question',exact:true});
   await expect(question).toBeEmpty();
   await expect(page.getByLabel('Answer provider',{exact:true})).not.toBeVisible();
-  const options=page.locator('summary').filter({hasText:'Research options'});
+  const options=settings(page,'Research options');
   await options.click();
   await expect(page.getByLabel('Answer provider',{exact:true})).toHaveValue('evidence');
   await page.getByLabel('Research context',{exact:true}).selectOption('sources');
@@ -39,24 +38,17 @@ test('workspace starters prepare a question and only explicit research submits i
     const starter=page.getByRole('button',{name,exact:true});
     await starter.focus();await page.keyboard.press('Enter');
     await expect(question).toHaveValue(prompt);await expect(question).toBeFocused();
-    await expect(starter).not.toBeVisible();
     await expect(page.getByLabel('Answer provider',{exact:true})).not.toBeVisible();
     await expect(page.getByRole('button',{name:'Find evidence',exact:true})).toBeVisible();
     expect(requests).toHaveLength(0);
-    const explore=page.getByRole('button',{name:'Explore starters',exact:true});
-    await expect(explore).toHaveAttribute('aria-expanded','false');
-    await explore.focus();await page.keyboard.press('Enter');
-    await expect(explore).toHaveAttribute('aria-expanded','true');
-    await expect(starter).toBeVisible();
   }
-  await page.getByRole('button',{name:'Explore starters',exact:true}).click();
   await page.getByRole('button',{name:'Appearance',exact:true}).click();
   await page.getByRole('switch',{name:'Decorative motion',exact:true}).focus();
   await page.keyboard.press('Space');
   await page.keyboard.press('Escape');
   await expect(page.locator('.app')).toHaveAttribute('data-motion','off');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   expect(requests).toHaveLength(0);
   await page.getByRole('button',{name:'Find evidence',exact:true}).click();
   await expect(page.getByRole('heading',{name:'Evidence',exact:true})).toBeVisible();
@@ -79,7 +71,7 @@ test('workspace evidence opens progressively and every passage keeps its citatio
   await expect(page.locator('.answer-prose>div')).toHaveCount(4);
   await page.getByRole('button',{name:'Browser evidence 3',exact:true}).click();
   await expect(page.getByRole('dialog')).toContainText('Browser fixture passage 3');
-  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   await page.keyboard.press('Escape');
   await page.getByRole('button',{name:'Show less evidence',exact:true}).click();
   await expect(page.locator('.answer-prose>div')).toHaveCount(2);
@@ -87,19 +79,19 @@ test('workspace evidence opens progressively and every passage keeps its citatio
 
 test('internet switch works with keyboard and themes remember appearance preferences', async ({page}) => {
   await page.setViewportSize({width:1440,height:1000}); await page.goto('/');
-  await page.locator('summary').filter({hasText:'Research options'}).click();
+  await settings(page,'Research options').click();
   const internet=page.getByRole('switch',{name:'Include internet research',exact:true});
   await expect(internet).toBeEnabled(); await internet.focus(); await page.keyboard.press('Space');
   await expect(internet).toBeChecked();
-  await page.locator('.internet-option-copy').click(); await expect(internet).not.toBeChecked();
-  const copy=await page.locator('.internet-option-copy').boundingBox();
-  const toggle=await page.locator('.internet-option .preference-switch').boundingBox();
+  await page.getByText('Include internet research',{exact:true}).click(); await expect(internet).not.toBeChecked();
+  const copy=await page.locator('.internet-option>span').boundingBox();
+  const toggle=await internet.boundingBox();
   expect(copy!.x+copy!.width).toBeLessThan(toggle!.x);
   await page.getByRole('button',{name:'Appearance',exact:true}).click();
   for (const theme of ['Iris','Lagoon','Ember']) {
     await page.getByRole('button',{name:theme+' theme',exact:true}).click();
     await expect(page.locator('.app')).toHaveAttribute('data-theme',theme.toLowerCase());
-    expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+    await expectAccessible(page);
   }
   await page.getByRole('switch',{name:'Decorative motion',exact:true}).focus();
   await page.keyboard.press('Space');
@@ -111,20 +103,22 @@ test('internet switch works with keyboard and themes remember appearance prefere
   await expect(page.locator('.app')).toHaveAttribute('data-motion','off');
   await expect(page.getByRole('button',{name:'Expand navigation',exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Expand navigation',exact:true}).click();
-  for (const theme of ['Lagoon','Ember']) {
+  for (const [theme,light] of [['Lagoon','Day'],['Ember','Night']]) {
     await page.getByRole('button',{name:'Appearance',exact:true}).click();
     await page.getByRole('button',{name:theme+' theme',exact:true}).click();
+    await page.getByRole('button',{name:light,exact:true}).click();
     await page.keyboard.press('Escape');
+    await expect(page.locator('.app')).toHaveAttribute('data-light',light.toLowerCase());
     for (const tab of ['Workspace','Discover','Library','Studio','Memory','Experiments','Models']) {
       await navigate(page,tab);
-      expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+      await expectAccessible(page);
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     }
   }
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('button',{name:'Appearance',exact:true}).click();
   await expect(page.getByRole('button',{name:'Ember theme',exact:true})).toHaveAttribute('aria-pressed','true');
-  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   await page.screenshot({path:'../artifacts/appearance-mobile.png',fullPage:true});
 });
 
@@ -180,14 +174,14 @@ test('graph exploration finds facts, pans, zooms and opens the indexed source', 
   await page.getByLabel('Search memory graph').fill('not-an-entity');
   await expect(page.getByText('No connections match this search.',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Show all entities',exact:true}).click();
-  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   await page.screenshot({path:'../artifacts/memory-graph-desktop.png',fullPage:true});
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('button',{name:'List',exact:true}).click();
   await page.locator('.network-entity-list>button').filter({hasText:'Zep'}).click();
   await expect(inspector).toContainText('Zep uses');
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  expect((await new AxeBuilder({page}).analyze()).violations).toEqual([]);
+  await expectAccessible(page);
   await page.screenshot({path:'../artifacts/memory-graph-mobile.png',fullPage:true});
   expect(errors).toEqual([]);
 });
