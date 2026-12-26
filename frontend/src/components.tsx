@@ -5,8 +5,8 @@ import { cover, KINDS } from './pages';
 import type { Cover } from './pages';
 import type { Source } from './types';
 
-export function Disclosure({title, children}: {title: string; children: ReactNode}) {
-  return <details className="disclosure"><summary>{title}<ChevronDown size={16}/></summary><div>{children}</div></details>;
+export function Disclosure({title, open, children}: {title: string; open?: boolean; children: ReactNode}) {
+  return <details className="disclosure" open={open}><summary>{title}<ChevronDown size={16}/></summary><div>{children}</div></details>;
 }
 
 export function Modal({title, close, children, className = ''}: {title: string; close: () => void; children: ReactNode; className?: string}) {
