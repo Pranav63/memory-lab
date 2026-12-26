@@ -89,6 +89,12 @@ GPT generation cost is an estimate using reference token prices of $1.75/M input
 
 Source retrieval currently scans locally stored vectors, suitable for a small personal corpus. This version has no web crawler, OCR, multi-user hosting, automatic memory extraction from every chat, or universal model leaderboard. Further research can add a held-out question set, labelled citation entailment, randomized condition order and repeated trials.
 
+## Public copy
+
+[research-memory-lab.vercel.app](https://research-memory-lab.vercel.app) is a read-only copy built from `backend/public.py`. Visitors can ask for evidence, compare conditions, read the sources and see the saved graph. Questions are not stored. It searches by keywords only, because the local embedder and the graph service do not run there, and each answer says so. It has no keys, model answers, uploads or web search. Papers load from arXiv in the reader's browser. Model scores are left out because Artificial Analysis reserves redistribution for paid plans.
+
+To update it, build the frontend, keep the lab running for the graph, then run `scripts/export_public.py`. The script names every source and saved answer it publishes, and stops if it finds a local path, a key or an email address.
+
 ## Verification
 
 ```sh

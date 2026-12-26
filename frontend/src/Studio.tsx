@@ -36,6 +36,8 @@ export default function Studio({sources, config, inspect, saved}: {sources: Sour
   const [message, setMessage] = useState('');
   useEffect(() => {api<Artifact[]>('/history?kind=artifact').then(setHistory).catch(() => setError('Saved creations could not be loaded.'));}, []);
   useEffect(() => {let current = true; setReviews([]); if (artifact?.status === 'completed') api<Review[]>(`/studio/${artifact.id}/reviews`).then(r => {if (current) setReviews(r);}).catch(() => {if (current) setError('Reviews could not be loaded.');}); return () => {current = false;};}, [artifact?.id, artifact?.status]);
+  const readOnly = !!config?.read_only;
+  useEffect(() => {if (readOnly && !artifact && history.length) setArtifact(history[0]);}, [readOnly, history]);
   const item = artifact?.items[reviewIndex];
   const latest = reviews.find(r => r.item_index === reviewIndex);
   const promoted = reviews.find(r => r.item_index === reviewIndex && r.finding_id);
@@ -66,15 +68,15 @@ export default function Studio({sources, config, inspect, saved}: {sources: Sour
       download(text, 'text/markdown;charset=utf-8', 'research-' + artifact.format + '.md');
     }
   }
-  const savedCreations = <Disclosure title={`Saved creations, ${history.length}`}>
+  const savedCreations = <Disclosure title={`Saved creations, ${history.length}`} open={readOnly}>
     {history.length ? <div className="row-list artifact-shelf">{history.map(a => <button key={a.id} aria-pressed={artifact?.id === a.id} onClick={() => {setArtifact(a); setReviewIndex(0);}}>
       <FileText size={18}/>
       <span><strong>{a.title}</strong><small>{nameOf(a.format)}, {a.status === 'failed' ? 'generation failed' : new Date(a.created_at).toLocaleDateString()}</small></span><ArrowRight size={15}/>
     </button>)}</div> : <p className="small-note">Your creations will appear here.</p>}
   </Disclosure>;
   return <div className="studio">
-    <PageHead title="Studio" text="Turn the sources you choose into something to learn from, review and share. Every line keeps its citation.">{artifact && <button className="button secondary" onClick={() => {setArtifact(null); setError(''); setMessage('');}}><WandSparkles size={16}/>New creation</button>}</PageHead>
-    {!artifact && <>
+    <PageHead title="Studio" text="Turn the sources you choose into something to learn from, review and share. Every line keeps its citation.">{artifact && !readOnly && <button className="button secondary" onClick={() => {setArtifact(null); setError(''); setMessage('');}}><WandSparkles size={16}/>New creation</button>}</PageHead>
+    {!artifact && !readOnly && <>
       <form onSubmit={create} className="studio-form">
         <fieldset className="source-picker"><legend>Choose sources{selected.length > 0 && <span>{selected.length} selected, up to 8</span>}</legend>
           <div>{sources.map(s => <label key={s.id} title={s.title}><input type="checkbox" checked={selected.includes(s.id)} disabled={selected.length >= 8 && !selected.includes(s.id)} onChange={e => setSelected(e.target.checked ? [...selected, s.id] : selected.filter(id => id !== s.id))}/><Sheet source={s} details/></label>)}</div></fieldset>
@@ -92,8 +94,8 @@ export default function Studio({sources, config, inspect, saved}: {sources: Sour
       <section className="artifact-workbench" key={artifact.id}>
         <header className="artifact-heading"><h2 dir="auto">{artifact.title}</h2><p>{nameOf(artifact.format)}, written by a model from {artifact.contexts.length} evidence passages</p></header>
         {artifact.status === 'failed' ? <p className="inline-error">{artifact.error}</p> : <>
-          <ArtifactView artifact={artifact} inspect={inspect} review={i => {setReviewIndex(i); const panel = document.getElementById('evidence-review') as HTMLDetailsElement | null; if (panel) {panel.open = true; panel.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start'});}}}/>
-          <details className="evidence-review" id="evidence-review">
+          <ArtifactView artifact={artifact} inspect={inspect} review={readOnly ? undefined : i => {setReviewIndex(i); const panel = document.getElementById('evidence-review') as HTMLDetailsElement | null; if (panel) {panel.open = true; panel.scrollIntoView({behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start'});}}}/>
+          {!readOnly && <details className="evidence-review" id="evidence-review">
             <summary className="review-heading"><ShieldCheck size={18}/><h3>Review evidence</h3></summary>
             <form onSubmit={review} className="review-form">
               <label>Item to review<select aria-label="Item to review" value={reviewIndex} onChange={e => setReviewIndex(Number(e.target.value))}>{artifact.items.map((i,n) => <option key={n} value={n}>{n+1}. {i.title}</option>)}</select></label>
@@ -103,7 +105,7 @@ export default function Studio({sources, config, inspect, saved}: {sources: Sour
             </form>
             {latest?.verdict === 'supported' && <div className="promote-finding"><label>Link finding to a cited source<select aria-label="Finding source" value={anchor} onChange={e => setAnchor(e.target.value)}>{item?.citations.map(id => <option key={id} value={id}>{artifact.contexts.find(c => c.id === id)?.title}</option>)}</select></label><button className="button primary" disabled={!!busy || !!promoted} onClick={promote}><ShieldCheck size={15}/>{promoted ? 'Saved in memory' : 'Save finding to memory'}</button></div>}
             {message && <p className="success-note" role="status">{message}</p>}
-          </details>
+          </details>}
         </>}
         <Disclosure title="Details & export">
           {artifact.summary && <p className="small-note">{artifact.summary}</p>}
@@ -122,7 +124,7 @@ export default function Studio({sources, config, inspect, saved}: {sources: Sour
 function Citations({item, artifact, inspect}: {item: StudioItem; artifact: Artifact; inspect: (c: Context) => void}) {
   return <div className="citation-row">{item.citations.map(id => {const c = artifact.contexts.find(c => c.id === id); return c ? <button key={id} className="flag" onClick={() => inspect(c)} type="button">{c.title}{c.page ? `, p. ${c.page}` : ''}</button> : null;})}</div>;
 }
-function ArtifactView({artifact: a, inspect, review}: {artifact: Artifact; inspect: (c: Context) => void; review: (i: number) => void}) {
+function ArtifactView({artifact: a, inspect, review}: {artifact: Artifact; inspect: (c: Context) => void; review?: (i: number) => void}) {
   const [position, setPosition] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [choices, setChoices] = useState<Record<number, number>>({});
@@ -130,7 +132,7 @@ function ArtifactView({artifact: a, inspect, review}: {artifact: Artifact; inspe
   const [branch, setBranch] = useState('');
   const item = a.items[position];
   const references = (i: StudioItem) => <Citations item={i} artifact={a} inspect={inspect}/>;
-  const reviewButton = (n: number) => <button className="text-button" onClick={() => review(n)}><ShieldCheck size={13}/>Review evidence</button>;
+  const reviewButton = (n: number) => review && <button className="text-button" onClick={() => review(n)}><ShieldCheck size={13}/>Review evidence</button>;
   function step(n: number) {setPosition(n); setFlipped(false);}
   if (a.format === 'flashcards') return <div className="flashcard-stage"><span className="count">Card {position+1} of {a.items.length}</span><button className={`study-card ${flipped ? 'is-flipped' : ''}`} aria-label={flipped ? 'Show question' : 'Reveal answer'} aria-pressed={flipped} onClick={() => setFlipped(!flipped)}><span className="study-card-inner"><span className="study-face study-front" aria-hidden={flipped}><span>Question</span><strong>{item.title}</strong><small><RotateCw size={14}/>Turn over</small></span><span className="study-face study-back" aria-hidden={!flipped}><span>Answer</span><strong>{item.text}</strong><small>Back to the question</small></span></span></button>{flipped && references(item)}<div className="study-controls"><button className="icon-button" aria-label="Previous card" disabled={!position} onClick={() => step(position-1)}><ArrowLeft size={19}/></button>{reviewButton(position)}<button className="icon-button" aria-label="Next card" disabled={position === a.items.length-1} onClick={() => step(position+1)}><ArrowRight size={19}/></button></div></div>;
   if (a.format === 'quiz') return <div className="quiz-stage"><div className="quiz-progress">{a.items.map((_,n) => <button key={n} aria-label={`Question ${n+1}`} aria-current={position === n ? 'step' : undefined} onClick={() => step(n)}>{checked[n] ? <Check size={14}/> : n+1}</button>)}<span>{Object.keys(checked).length} / {a.items.length} checked</span></div><h3>{item.title}</h3><div className="quiz-options">{item.options.map((o,n) => <button key={n} disabled={!!checked[position]} aria-pressed={choices[position] === n} className={checked[position] ? n === item.answer ? 'correct' : choices[position] === n ? 'incorrect' : '' : ''} onClick={() => setChoices({...choices, [position]: n})}><span>{String.fromCharCode(65+n)}</span>{o}{checked[position] && n === item.answer && <Check size={16}/>}</button>)}</div>{checked[position] ? <div className="quiz-feedback"><strong>{choices[position] === item.answer ? 'That’s right.' : 'Here’s what the evidence says.'}</strong><p>{item.text}</p>{references(item)}{reviewButton(position)}</div> : <button className="button primary" disabled={choices[position] === undefined} onClick={() => setChecked({...checked, [position]: true})}>Check answer<ArrowRight size={15}/></button>}</div>;

@@ -11,7 +11,7 @@ from .config import Settings
 from .catalog import Catalog
 from .graph import MemoryGraph
 from .reader import PaperReader
-from .research import MODES, embed_source, research
+from .research import compare, embed_source, research
 from .seed import seed
 from .store import Store, chunks
 from .web import search_web, import_result
@@ -245,15 +245,7 @@ def create_app(settings=None, graph=None):
         validate_expected(data)
         if data.use_web:
             raise HTTPException(422, 'Import web evidence before comparing conditions. Experiments use a fixed library.')
-        snapshot = store.snapshot()
-        conditions = []
-        for mode in MODES:
-            conditions.append(await research(store, graph, settings, data.question.strip(), mode, data.provider, data.expected_source_ids))
-        changed = store.snapshot() != snapshot
-        return store.save_history('experiment', {'question': data.question.strip(), 'provider': data.provider,
-                                                 'expected_source_ids': data.expected_source_ids, 'conditions': conditions,
-                                                 'snapshot_changed': changed, **snapshot,
-                                                 'protocol': 'v1 · six snippets, 600 characters each · sequential calls · no model retries'})
+        return store.save_history('experiment', await compare(store, graph, settings, data.question.strip(), data.provider, data.expected_source_ids))
 
     @app.post('/api/web/search')
     async def discover(data: WebInput):

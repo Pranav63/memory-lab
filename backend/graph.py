@@ -18,13 +18,6 @@ from graphiti_core.nodes import EpisodeType
 GROUP = 'research_lab'
 
 
-def cosine(a, b):
-    if len(a) != len(b):
-        raise ValueError('Embedding dimensions differ.')
-    denominator = math.sqrt(sum(x*x for x in a) * sum(x*x for x in b))
-    return sum(x*y for x, y in zip(a, b)) / denominator if denominator else 0.0
-
-
 class LocalEmbedder(EmbedderClient):
     config = EmbedderConfig(embedding_dim=768)
 
